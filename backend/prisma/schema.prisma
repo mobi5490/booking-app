@@ -1,0 +1,270 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  password  String
+  firstName String
+  lastName  String
+  phone     String?
+  avatar    String?
+  role      UserRole @default(USER)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  bookings   Booking[]
+  bookmarks  Bookmark[]
+  reviews    Review[]
+
+  @@map("users")
+}
+
+model Hotel {
+  id          String   @id @default(uuid())
+  externalId  String   @unique // ID from external API
+  name        String
+  description String?
+  address     String
+  city        String
+  country     String
+  latitude    Float?
+  longitude   Float?
+  starRating  Int?
+  images      String[]
+  amenities   String[]
+  policies    Json?
+  checkInTime String?
+  checkOutTime String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  rooms     Room[]
+  bookings  Booking[]
+  bookmarks Bookmark[]
+  reviews   Review[]
+
+  @@map("hotels")
+}
+
+model Room {
+  id          String   @id @default(uuid())
+  hotelId     String
+  externalId  String   @unique
+  name        String
+  description String?
+  maxOccupancy Int
+  bedType     String?
+  roomSize    Int?
+  images      String[]
+  amenities   String[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  hotel     Hotel       @relation(fields: [hotelId], references: [id], onDelete: Cascade)
+  bookings  Booking[]
+  ratePlans RatePlan[]
+
+  @@map("rooms")
+}
+
+model RatePlan {
+  id            String   @id @default(uuid())
+  roomId        String
+  externalId    String   @unique
+  name          String
+  description   String?
+  price         Float
+  currency      String
+  cancellable   Boolean  @default(true)
+  refundable    Boolean  @default(true)
+  breakfastIncluded Boolean @default(false)
+  validFrom     DateTime
+  validTo       DateTime
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  // Relations
+  room     Room      @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  bookings Booking[]
+
+  @@map("rate_plans")
+}
+
+model Flight {
+  id                String   @id @default(uuid())
+  externalId        String   @unique
+  airline           String
+  flightNumber      String
+  departureAirport  String
+  arrivalAirport    String
+  departureTime     DateTime
+  arrivalTime       DateTime
+  duration          Int      // in minutes
+  aircraft          String?
+  fareClass         String
+  price             Float
+  currency          String
+  availableSeats    Int
+  baggage           Json?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  // Relations
+  bookings  Booking[]
+  bookmarks Bookmark[]
+  reviews   Review[]
+
+  @@map("flights")
+}
+
+model Booking {
+  id              String        @id @default(uuid())
+  userId          String
+  bookingType     BookingType
+  status          BookingStatus @default(PENDING)
+  totalPrice      Float
+  currency        String
+  checkIn         DateTime?     // For hotels
+  checkOut        DateTime?     // For hotels
+  guests          Int?          // For hotels
+  passengerCount  Int?          // For flights
+  passengerDetails Json?        // For flights
+  guestDetails    Json?         // For hotels
+  specialRequests String?
+  
+  // External booking references
+  externalBookingId String?
+  supplierReference String?
+  
+  // Hotel specific
+  hotelId         String?
+  roomId          String?
+  ratePlanId      String?
+  
+  // Flight specific
+  flightId        String?
+  
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  // Relations
+  user     User      @relation(fields: [userId], references: [id])
+  hotel    Hotel?    @relation(fields: [hotelId], references: [id])
+  room     Room?     @relation(fields: [roomId], references: [id])
+  ratePlan RatePlan? @relation(fields: [ratePlanId], references: [id])
+  flight   Flight?   @relation(fields: [flightId], references: [id])
+  payments Payment[]
+
+  @@map("bookings")
+}
+
+model Payment {
+  id              String        @id @default(uuid())
+  bookingId       String
+  amount          Float
+  currency        String
+  paymentMethod   PaymentMethod
+  status          PaymentStatus @default(PENDING)
+  transactionId   String?
+  paymentGateway  String?
+  gatewayResponse Json?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  // Relations
+  booking Booking @relation(fields: [bookingId], references: [id])
+
+  @@map("payments")
+}
+
+model Bookmark {
+  id        String      @id @default(uuid())
+  userId    String
+  itemType  BookmarkType
+  hotelId   String?
+  flightId  String?
+  createdAt DateTime    @default(now())
+
+  // Relations
+  user   User    @relation(fields: [userId], references: [id])
+  hotel  Hotel?  @relation(fields: [hotelId], references: [id])
+  flight Flight? @relation(fields: [flightId], references: [id])
+
+  @@unique([userId, itemType, hotelId, flightId])
+  @@map("bookmarks")
+}
+
+model Review {
+  id       String     @id @default(uuid())
+  userId   String
+  itemType ReviewType
+  hotelId  String?
+  flightId String?
+  rating   Int        @db.SmallInt
+  comment  String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  // Relations
+  user   User    @relation(fields: [userId], references: [id])
+  hotel  Hotel?  @relation(fields: [hotelId], references: [id])
+  flight Flight? @relation(fields: [flightId], references: [id])
+
+  @@map("reviews")
+}
+
+enum UserRole {
+  USER
+  ADMIN
+  SUPER_ADMIN
+}
+
+enum BookingType {
+  HOTEL
+  FLIGHT
+  PACKAGE
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+  COMPLETED
+  REFUNDED
+}
+
+enum PaymentMethod {
+  CREDIT_CARD
+  DEBIT_CARD
+  PAYPAL
+  BANK_TRANSFER
+  WALLET
+}
+
+enum PaymentStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  REFUNDED
+}
+
+enum BookmarkType {
+  HOTEL
+  FLIGHT
+}
+
+enum ReviewType {
+  HOTEL
+  FLIGHT
+}

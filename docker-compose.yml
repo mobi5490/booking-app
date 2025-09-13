@@ -1,0 +1,82 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15
+    environment:
+      POSTGRES_DB: booking_db
+      POSTGRES_USER: booking_user
+      POSTGRES_PASSWORD: booking_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - booking_network
+
+  # Backend API
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    environment:
+      NODE_ENV: production
+      PORT: 3001
+      HOST: 0.0.0.0
+      DATABASE_URL: postgresql://booking_user:booking_password@postgres:5432/booking_db
+      JWT_SECRET: your_super_secret_jwt_key_here
+      JWT_EXPIRES_IN: 7d
+      HOTEL_API_BASE_URL: https://api.emergingtravel.com
+      HOTEL_API_KEY: your_emerging_travel_api_key
+      HOTEL_API_USERNAME: your_username
+      HOTEL_API_PASSWORD: your_password
+      FLIGHT_API_BASE_URL: https://api.pkfare.com
+      FLIGHT_API_KEY: your_pkfare_api_key
+      FLIGHT_API_SECRET: your_pkfare_secret
+      CORS_ORIGIN: http://localhost:3000
+    ports:
+      - "3001:3001"
+    depends_on:
+      - postgres
+    networks:
+      - booking_network
+    volumes:
+      - ./backend/uploads:/app/uploads
+
+  # Frontend
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:3001/api
+      NEXT_PUBLIC_APP_NAME: BookingHub
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+    networks:
+      - booking_network
+
+  # Nginx Reverse Proxy (Optional)
+  nginx:
+    image: nginx:alpine
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf
+      - ./ssl:/etc/nginx/ssl
+    depends_on:
+      - frontend
+      - backend
+    networks:
+      - booking_network
+
+volumes:
+  postgres_data:
+
+networks:
+  booking_network:
+    driver: bridge
